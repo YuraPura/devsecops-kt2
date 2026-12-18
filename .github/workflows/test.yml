@@ -1,0 +1,21 @@
+name: Docker
+on: push
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install 'ansible>=11,<12'
+          sudo python3 -m venv /opt/docker-env
+          sudo /opt/docker-env/bin/pip install docker
+          echo '[servers]' > test.ini
+          echo 'localhost ansible_connection=local' >> test.ini
+          ansible-playbook -i test.ini playbook.yml --syntax-check
+          ansible-playbook -i test.ini playbook.yml --tags containers
+          docker ps -a
+          for i in 1 2 3 4; do
+            test "$(docker inspect -f '{{.State.Running}}' docker$i)" = true
+          done

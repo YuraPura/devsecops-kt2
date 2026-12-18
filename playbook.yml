@@ -1,0 +1,68 @@
+- name: Docker на Ubuntu
+  hosts: servers
+  become: true
+  vars:
+    container_count: 4
+    default_container_name: docker
+    default_container_image: ubuntu:24.04
+    default_container_command: sleep 1d
+
+  tasks:
+    - name: Установить системные пакеты
+      apt:
+        name: [aptitude, ca-certificates, python3-pip, python3-venv]
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Подготовить каталог для ключей
+      file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: '0755'
+
+    - name: Скачать ключ Docker
+      get_url:
+        url: https://download.docker.com/linux/ubuntu/gpg
+        dest: /etc/apt/keyrings/docker.asc
+        mode: '0644'
+
+    - name: Добавить репозиторий Docker
+      apt_repository:
+        repo: "deb [signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable"
+        filename: docker
+
+    - name: Установить Docker
+      apt:
+        name: [docker-ce, docker-ce-cli, containerd.io]
+        state: present
+
+    - name: Запустить Docker
+      service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Установить Python SDK для Docker
+      pip:
+        name: docker
+        virtualenv: /opt/docker-env
+        virtualenv_command: python3 -m venv
+
+    - name: Скачать образ
+      community.docker.docker_image:
+        name: "{{ default_container_image }}"
+        source: pull
+      vars:
+        ansible_python_interpreter: /opt/docker-env/bin/python
+      tags: containers
+
+    - name: Запустить контейнеры
+      community.docker.docker_container:
+        name: "{{ default_container_name }}{{ item }}"
+        image: "{{ default_container_image }}"
+        command: "{{ default_container_command }}"
+        state: started
+      loop: "{{ range(1, (container_count | int) + 1) | list }}"
+      vars:
+        ansible_python_interpreter: /opt/docker-env/bin/python
+      tags: containers
